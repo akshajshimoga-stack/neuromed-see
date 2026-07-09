@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEUROMED — Smart Healthcare Routing & Resource Optimization</title>
+    <meta name="description" content="NEUROMED is a real-time emergency healthcare routing system using Max-Heap priority queues, Dijkstra shortest paths, BFS alternate routing, and Greedy resource allocation.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" aria-live="polite"></div>
+
+    <!-- Top Command Header -->
+    <header class="app-header">
+        <div class="header-left">
+            <div class="logo-wrap">
+                <div class="logo-beacon">
+                    <div class="beacon-ring"></div>
+                </div>
+                <div class="logo-text-block">
+                    <h1 class="logo-title">NEUROMED</h1>
+                    <span class="logo-subtitle">Smart Healthcare Routing &amp; Resource Optimization</span>
+                </div>
+            </div>
+        </div>
+        <div class="header-center">
+            <div class="algo-pills">
+                <span class="algo-pill cyan">MaxHeap O(log n)</span>
+                <span class="algo-pill blue">Dijkstra O(V²)</span>
+                <span class="algo-pill orange">BFS O(V+E)</span>
+                <span class="algo-pill green">Greedy O(R)</span>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="sys-status">
+                <span class="pulse-dot green" id="connection-dot"></span>
+                <span class="sys-time" id="sys-time">--:--:--</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- KPI Strip -->
+    <div class="kpi-strip">
+        <div class="kpi-card" id="kpi-total">
+            <div class="kpi-icon">👥</div>
+            <div class="kpi-data">
+                <div class="kpi-val" id="val-total-patients">0</div>
+                <div class="kpi-label">TOTAL PATIENTS</div>
+            </div>
+        </div>
+        <div class="kpi-card urgent" id="kpi-emergency">
+            <div class="kpi-icon">🚨</div>
+            <div class="kpi-data">
+                <div class="kpi-val" id="val-active-emergencies">0</div>
+                <div class="kpi-label">IN QUEUE</div>
+            </div>
+        </div>
+        <div class="kpi-card" id="kpi-missions">
+            <div class="kpi-icon">🛰️</div>
+            <div class="kpi-data">
+                <div class="kpi-val" id="val-active-missions">0</div>
+                <div class="kpi-label">ACTIVE MISSIONS</div>
+            </div>
+        </div>
+        <div class="kpi-card" id="kpi-resources">
+            <div class="kpi-icon">⛨</div>
+            <div class="kpi-data">
+                <div class="kpi-val" id="val-resources-avail">0/4</div>
+                <div class="kpi-label">RESOURCES FREE</div>
+            </div>
+        </div>
+        <div class="kpi-card" id="kpi-resolved">
+            <div class="kpi-icon">✅</div>
+            <div class="kpi-data">
+                <div class="kpi-val" id="val-resolved">0</div>
+                <div class="kpi-label">RESOLVED</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main 3-column dashboard -->
+    <main class="dashboard-grid">
+
+        <!-- =========================================
+             COLUMN 1 — PATIENT INTAKE & PRIORITY QUEUE
+             ========================================= -->
+        <section class="dash-col col-left">
+
+            <!-- Admit Form Panel -->
+            <div class="panel" id="admit-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">✙</span>ADMIT EMERGENCY PATIENT</h2>
+                    <span class="panel-tag">MAX HEAP INSERT</span>
+                </div>
+                <form id="admit-form" autocomplete="off">
+                    <div class="field-group">
+                        <label for="p-name">Patient Full Name</label>
+                        <input type="text" id="p-name" placeholder="e.g. Priya Sharma" required>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="p-severity">Triage Severity</label>
+                            <select id="p-severity" required>
+                                <option value="5">⚠️ 5 — Critical (Cardiac/Stroke)</option>
+                                <option value="4">🔴 4 — High (Trauma/Head Injury)</option>
+                                <option value="3" selected>🟡 3 — Moderate (Respiratory)</option>
+                                <option value="2">🟢 2 — Stable (Fractures)</option>
+                                <option value="1">⬜ 1 — Minor (Lacerations)</option>
+                            </select>
+                        </div>
+                        <div class="field-group">
+                            <label for="p-location">Incident Location</label>
+                            <select id="p-location" required>
+                                <option value="1">📍 Main Street</option>
+                                <option value="2">📍 Central Junction</option>
+                                <option value="3">📍 Downtown Plaza</option>
+                                <option value="4">📍 Park Avenue</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="p-condition">Reported Condition</label>
+                        <input type="text" id="p-condition" placeholder="e.g. Acute Myocardial Infarction" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary full-width" id="btn-submit-patient">
+                        <span class="btn-icon">⬆</span>
+                        <span class="btn-text">INSERT INTO MAX HEAP</span>
+                        <span class="btn-spinner hidden" id="spinner-admit">⟳</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Priority Queue Table Panel -->
+            <div class="panel" id="queue-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">☊</span>PRIORITY QUEUE</h2>
+                    <button class="btn btn-warning btn-sm" id="btn-process-patient">
+                        <span class="btn-text">▶ DISPATCH HIGHEST</span>
+                        <span class="btn-spinner hidden" id="spinner-process">⟳</span>
+                    </button>
+                </div>
+                <div class="table-scroll">
+                    <table class="data-table" id="queue-table">
+                        <thead>
+                            <tr>
+                                <th>Rank</th>
+                                <th>ID</th>
+                                <th>Patient</th>
+                                <th>Condition</th>
+                                <th>Node</th>
+                                <th>Sev</th>
+                            </tr>
+                        </thead>
+                        <tbody id="heap-queue-body">
+                            <tr><td colspan="6" class="empty-cell">Queue empty — system optimized.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Max Heap Tree SVG Visualization -->
+            <div class="panel" id="heap-tree-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">🌳</span>MAX HEAP TREE</h2>
+                    <span class="panel-tag">BINARY STRUCTURE</span>
+                </div>
+                <div class="heap-svg-wrapper">
+                    <svg id="heap-svg" width="100%" height="220" viewBox="0 0 500 220">
+                        <!-- Drawn by JS -->
+                    </svg>
+                    <div class="heap-legend">
+                        <span class="hl-item sev5">■ Critical (5)</span>
+                        <span class="hl-item sev4">■ High (4)</span>
+                        <span class="hl-item sev3">■ Moderate (3)</span>
+                        <span class="hl-item sev2">■ Stable (2)</span>
+                        <span class="hl-item sev1">■ Minor (1)</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- =========================================
+             COLUMN 2 — ROUTING MAP & MISSIONS
+             ========================================= -->
+        <section class="dash-col col-center">
+
+            <!-- Map Panel -->
+            <div class="panel map-panel" id="routing-map-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">🗺️</span>CITY ROUTING MAP</h2>
+                    <div class="map-top-actions">
+                        <span class="hint-chip">Click road to block/unblock</span>
+                    </div>
+                </div>
+
+                <!-- Map Area -->
+                <div class="map-container" id="map-container">
+                    <svg id="city-svg-map" viewBox="0 0 680 380" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+                        <defs>
+                            <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="5" result="blur"/>
+                                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                            </filter>
+                            <filter id="glow-orange" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="4" result="blur"/>
+                                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                            </filter>
+                            <filter id="glow-red" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="3" result="blur"/>
+                                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                            </filter>
+                            <filter id="glow-green" x="-30%" y="-30%" width="160%" height="160%">
+                                <feGaussianBlur stdDeviation="4" result="blur"/>
+                                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                            </filter>
+                            <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5"
+                                markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 9 5 L 0 9 z" fill="#00e5ff"/>
+                            </marker>
+                            <marker id="arrow-orange" viewBox="0 0 10 10" refX="8" refY="5"
+                                markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 9 5 L 0 9 z" fill="#ff9100"/>
+                            </marker>
+                            <!-- Animated dash pattern for Dijkstra path -->
+                            <pattern id="dash-cyan" patternUnits="userSpaceOnUse" width="20" height="1">
+                                <line x1="0" y1="0" x2="12" y2="0" stroke="#00e5ff" stroke-width="1"/>
+                            </pattern>
+                        </defs>
+                        <!-- City background grid drawn by JS -->
+                    </svg>
+                </div>
+
+                <!-- Map Legend -->
+                <div class="map-legend-bar">
+                    <span class="ml-item"><span class="ml-dot station-dot"></span> Station</span>
+                    <span class="ml-item"><span class="ml-dot hospital-dot"></span> Hospital</span>
+                    <span class="ml-item"><span class="ml-dot patient-dot"></span> Patient</span>
+                    <span class="ml-divider">|</span>
+                    <span class="ml-item"><span class="ml-line cyan-line"></span> Dijkstra Route</span>
+                    <span class="ml-item"><span class="ml-line orange-line"></span> BFS Alternate</span>
+                    <span class="ml-item"><span class="ml-line blocked-line"></span> Blocked</span>
+                </div>
+
+                <!-- Route Summary -->
+                <div class="route-summary-row">
+                    <div class="route-box cyan-box">
+                        <div class="rbox-head">🔵 DIJKSTRA SHORTEST PATH</div>
+                        <div class="rbox-body" id="dijkstra-route-text">No active mission.</div>
+                    </div>
+                    <div class="route-box orange-box">
+                        <div class="rbox-head">🟠 BFS ALTERNATE (Fewest Hops)</div>
+                        <div class="rbox-body" id="bfs-route-text">No active route.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active Missions + Resources Row -->
+            <div class="two-col-row">
+
+                <!-- Resources Panel -->
+                <div class="panel" id="resources-panel">
+                    <div class="panel-head">
+                        <h2 class="panel-title"><span class="ptitle-icon">⛨</span>RESOURCES</h2>
+                    </div>
+                    <div class="resource-grid" id="resources-pool-list">
+                        <!-- Dynamic -->
+                    </div>
+                </div>
+
+                <!-- Active Missions Panel -->
+                <div class="panel" id="missions-panel">
+                    <div class="panel-head">
+                        <h2 class="panel-title"><span class="ptitle-icon">🛰️</span>ACTIVE MISSIONS</h2>
+                    </div>
+                    <div class="missions-scroll" id="active-missions-list">
+                        <div class="empty-state">No active dispatch missions. Admit and process a patient.</div>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- =========================================
+             COLUMN 3 — CONTROL, LOGS & MISSION HISTORY
+             ========================================= -->
+        <section class="dash-col col-right">
+
+            <!-- Patient Search -->
+            <div class="panel" id="search-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">🔍</span>PATIENT SEARCH</h2>
+                </div>
+                <div class="search-bar">
+                    <input type="text" id="search-input" placeholder="Search by name, ID, or condition...">
+                    <button class="btn btn-outline btn-sm" id="btn-search-clear">Clear</button>
+                </div>
+                <div class="table-scroll short">
+                    <table class="data-table">
+                        <thead>
+                            <tr><th>ID</th><th>Name</th><th>Condition</th><th>Node</th><th>Status</th></tr>
+                        </thead>
+                        <tbody id="search-results-body">
+                            <tr><td colspan="5" class="empty-cell">Type to search patient archive…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- DAA Engine Status -->
+            <div class="panel" id="engine-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">⚙️</span>DAA ENGINE STATUS</h2>
+                </div>
+                <div class="engine-list">
+                    <div class="engine-row">
+                        <div class="ename">Max-Heap Priority Queue</div>
+                        <div class="ecomplexity">O(log n)</div>
+                        <span class="ebadge active">ACTIVE</span>
+                    </div>
+                    <div class="engine-row">
+                        <div class="ename">Greedy Resource Allocation</div>
+                        <div class="ecomplexity">O(n)</div>
+                        <span class="ebadge active">ACTIVE</span>
+                    </div>
+                    <div class="engine-row">
+                        <div class="ename">Dijkstra Routing Engine</div>
+                        <div class="ecomplexity">O(V²)</div>
+                        <span class="ebadge active">ACTIVE</span>
+                    </div>
+                    <div class="engine-row">
+                        <div class="ename">BFS Alternate Routing</div>
+                        <div class="ecomplexity">O(V+E)</div>
+                        <span class="ebadge active">ACTIVE</span>
+                    </div>
+                    <div class="engine-row">
+                        <div class="ename">Naive String Search</div>
+                        <div class="ecomplexity">O(nm)</div>
+                        <span class="ebadge active">ACTIVE</span>
+                    </div>
+                </div>
+                <div class="sys-ctrl">
+                    <div class="sim-container" style="margin-bottom: 12px; border-bottom: 1px dashed rgba(255,255,255,0.06); padding-bottom: 12px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                            <span style="font-family: var(--font-hud); font-size: 0.68rem; color: var(--txt); font-weight: 600; letter-spacing: 0.5px;">SYSTEM SIMULATOR</span>
+                            <label class="switch">
+                                <input type="checkbox" id="sim-toggle">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="font-size: 0.62rem; color: var(--txt-dark); line-height: 1.35; margin-bottom: 8px;">
+                            Automatically generates patient emergencies, dispatches resources, and resolves missions.
+                        </div>
+                        <button class="btn btn-outline btn-sm full-width" id="btn-sim-four" type="button" style="font-size: 0.6rem; padding: 4px 8px; border-color: rgba(0, 229, 255, 0.25); color: var(--cyan); background: var(--cyan-dim);">
+                            ⚡ SIMULATE 4 PATIENTS
+                        </button>
+                    </div>
+                    <button class="btn btn-danger full-width" id="btn-reset-system">
+                        ⚠ RESET CORE SYSTEM
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mission History -->
+            <div class="panel" id="history-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">📋</span>MISSION HISTORY</h2>
+                    <span class="panel-tag" id="history-count">0 resolved</span>
+                </div>
+                <div class="history-scroll" id="mission-history-list">
+                    <div class="empty-state">No resolved missions yet.</div>
+                </div>
+            </div>
+
+            <!-- C Backend Console Logs -->
+            <div class="panel" id="logs-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title"><span class="ptitle-icon">⌨</span>C SYSTEM CONSOLE</h2>
+                    <button class="btn btn-outline btn-sm" id="btn-clear-logs">Clear</button>
+                </div>
+                <div class="console-box" id="system-logs-box">
+                    <span class="console-waiting">Connecting to C backend on localhost:8080…</span>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+        <div class="footer-brand">NEUROMED © 2026 — Design &amp; Analysis of Algorithms Mini Project</div>
+        <div class="footer-complexity">
+            MaxHeap: O(log N) &nbsp;|&nbsp; Dijkstra: O(V²) &nbsp;|&nbsp; BFS: O(V+E) &nbsp;|&nbsp; Greedy: O(R) &nbsp;|&nbsp; String Search: O(N·M)
+        </div>
+        <div class="footer-host">HOST: 127.0.0.1:8080</div>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
